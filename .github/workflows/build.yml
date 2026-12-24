@@ -1,0 +1,44 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Unzip the project if it was uploaded as a zip
+        run: |
+          zip=$(ls Vihari*.zip 2>/dev/null | head -n 1 || true)
+          if [ -n "$zip" ]; then unzip -o "$zip" -x '.github/*'; fi
+          test -f settings.gradle.kts
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: 8.10.2
+
+      - name: Build
+        run: |
+          gradle :app:assembleDebug --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk Vihari.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Vihari-apk
+          path: Vihari.apk
+
+      - name: Publish a release so the APK can be downloaded on a phone
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "build-${{ github.run_number }}" Vihari.apk --title "Vihari build ${{ github.run_number }}" --notes "Debug APK"
+        
